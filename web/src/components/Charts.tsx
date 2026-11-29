@@ -1,9 +1,23 @@
 // Two small charts drawn as SVG: a line (best per session, weight) and
-// bars (workouts per week). No library; they scale to their box.
+// bars (workouts per week). No library; measured 1:1 to their box.
+import { useCallback, useRef, useState } from 'react'
+
+function useWidth(fallback: number) {
+  const [w, setW] = useState(fallback)
+  const ro = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((el: Element | null) => {
+    ro.current?.disconnect(); ro.current = null
+    if (!el) return
+    const measure = () => { const cw = Math.round(el.getBoundingClientRect().width); if (cw > 0) setW(cw) }
+    measure(); ro.current = new ResizeObserver(measure); ro.current.observe(el)
+  }, [])
+  return [ref, w] as const
+}
 
 export function LineChart({ points, fmt, height = 150, label }: { points: { date: string; v: number }[]; fmt: (v: number) => string; height?: number; label: string }) {
+  const [ref, W] = useWidth(600)
   if (points.length < 2) return <p className="muted small">Not enough sessions for a line yet.</p>
-  const W = 600, H = height, P = { l: 8, r: 8, t: 18, b: 4 }
+  const H = height, P = { l: 8, r: 8, t: 18, b: 4 }
   const vs = points.map(p => p.v)
   let lo = Math.min(...vs), hi = Math.max(...vs)
   if (hi - lo < 1e-6) { lo -= 1; hi += 1 }
@@ -20,10 +34,10 @@ export function LineChart({ points, fmt, height = 150, label }: { points: { date
   const ticks = points.filter((p, i) => i === 0 || month(p.date) !== month(points[i - 1].date))
   const dot = (d: string, v: number, cls: string, t: string) => <span className={`ch-dot ${cls}`} title={t} style={{ left: `${x(d) / W * 100}%`, top: `${y(v)}px` }} />
   return (
-    <div className="chart-wrap" role="img" aria-label={`${label}: from ${fmt(points[0].v)} to ${fmt(last.v)}, best ${fmt(best.v)}`}>
-      <svg className="chart line" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" style={{ height: H }}>
+    <div ref={ref} className="chart-wrap" role="img" aria-label={`${label}: from ${fmt(points[0].v)} to ${fmt(last.v)}, best ${fmt(best.v)}`}>
+      <svg className="chart line" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden="true" style={{ height: H }}>
         <path d={area} className="ch-area" />
-        <path d={path} className="ch-line" vectorEffect="non-scaling-stroke" />
+        <path d={path} className="ch-line" />
       </svg>
       {dot(best.date, best.v, 'best', `Best: ${fmt(best.v)}`)}
       {dot(last.date, last.v, 'last', `Latest: ${fmt(last.v)}`)}
